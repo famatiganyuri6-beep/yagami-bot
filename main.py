@@ -8,26 +8,21 @@ from flask import Flask
 from threading import Thread
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters, ContextTypes
-
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 OWNER_ID = 123456789
 OWNER_USERNAME = "@YouknowLight"
 DATA_FILE = "data.json"
-
 try:
     OWNER_ID = int(os.environ.get("ADMIN_ID", str(OWNER_ID)))
 except:
     pass
-
 def is_owner(user_id):
     try:
         return int(user_id) == int(OWNER_ID)
     except:
         return False
-
-GAMES = ["ML", "CODM", "COC", "GMAIL", "GLOBAL"]
-GAME_NAME = {"ML": "ML", "CODM": "CODM", "COC": "COC", "GMAIL": "GMAIL", "GLOBAL": "GLOBAL-CODM"}
-
+GAMES = ["ML", "CODM", "COC", "GMAIL", "GLOBAL", "SPOTIFY", "ROBLOX", "BLOODSTRIKE"]
+GAME_NAME = {"ML": "ML", "CODM": "CODM", "COC": "COC", "GMAIL": "GMAIL", "GLOBAL": "GLOBAL-CODM", "SPOTIFY": "SPOTIFY", "ROBLOX": "ROBLOX", "BLOODSTRIKE": "BLOODSTRIKE"}
 def load_data():
     if not os.path.exists(DATA_FILE):
         return {"keys": {}, "users": {}, "stock_files": {g: [] for g in GAMES}}
@@ -42,18 +37,18 @@ def load_data():
             new_list = []
             for x in d["stock_files"].get(g, []):
                 if isinstance(x, str):
-                    new_list.append({"name": x, "file_id": None})
+                    new_list.append({"name": x, "file_id": None, "lines": 0})
                 else:
+                    if "lines" not in x:
+                        x["lines"] = 0
                     new_list.append(x)
             d["stock_files"][g] = new_list
         return d
     except:
         return {"keys": {}, "users": {}, "stock_files": {g: [] for g in GAMES}}
-
 def save_data():
     with open(DATA_FILE, "w") as f:
         json.dump(DATA, f, indent=2)
-
 DATA = load_data()
 keys_db = DATA["keys"]
 users_db = DATA["users"]
@@ -61,9 +56,28 @@ stock_files = DATA["stock_files"]
 waiting_redeem = set()
 waiting_upload = {}
 
+async def count_lines(context, file_id):
+    try:
+        f = await context.bot.get_file(file_id)
+        data = await f.download_as_bytearray()
+        text = bytes(data).decode('utf-8', errors='ignore')
+        lines = [l for l in text.splitlines() if l.strip() != ""]
+        return len(lines)
+    except Exception as e:
+        print(f"Count error: {e}")
+        return 0
+
+def get_db_stats():
+    total_lines = 0
+    per_game = {}
+    for g in GAMES:
+        s = sum(int(f.get("lines", 0)) if isinstance(f, dict) else 0 for f in stock_files.get(g, []))
+        per_game[g] = s
+        total_lines += s
+    return total_lines, per_game
+
 def gen_key():
     return "YAGAMI-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=12))
-
 def is_authorized(user_id):
     if user_id == OWNER_ID:
         return True
@@ -77,7 +91,6 @@ def is_authorized(user_id):
         return datetime.fromisoformat(exp) > datetime.now()
     except:
         return False
-
 def main_menu(user_id=None):
     keyboard = [
         [InlineKeyboardButton("🔑 GENERATE 10 DAYS", callback_data="gen_10")],
@@ -88,45 +101,36 @@ def main_menu(user_id=None):
         [InlineKeyboardButton("🎮 ML TXT", callback_data="ml_txt"), InlineKeyboardButton("🔫 CODM TXT", callback_data="codm_txt")],
         [InlineKeyboardButton("🏰 COC TXT", callback_data="coc_txt"), InlineKeyboardButton("📧 GMAIL TXT", callback_data="gmail_txt")],
         [InlineKeyboardButton("🌍 GLOBAL-CODM TXT", callback_data="global_txt")],
+        [InlineKeyboardButton("🎧 SPOTIFY TXT", callback_data="spotify_txt"), InlineKeyboardButton("🧱 ROBLOX TXT", callback_data="roblox_txt")],
+        [InlineKeyboardButton("💥 BLOODSTRIKE TXT", callback_data="bloodstrike_txt")],
         [InlineKeyboardButton("📤 UPLOAD ML", callback_data="upload_ml"), InlineKeyboardButton("📤 UPLOAD CODM", callback_data="upload_codm")],
         [InlineKeyboardButton("📤 UPLOAD COC", callback_data="upload_coc"), InlineKeyboardButton("📤 UPLOAD GMAIL", callback_data="upload_gmail")],
         [InlineKeyboardButton("📤 UPLOAD GLOBAL-CODM", callback_data="upload_global")],
-        [InlineKeyboardButton("🎧 SPOTIFY TXT", callback_data="get_spotify")],
-        [InlineKeyboardButton("🧱 ROBLOX TXT", callback_data="get_roblox")],
-        [InlineKeyboardButton("💥 BLOODSTRIKE TXT", callback_data="get_bloodstrike")],
-        [InlineKeyboardButton("📥 UPLOAD SPOTIFY", callback_data="upload_spotify")],
-        [InlineKeyboardButton("📥 UPLOAD ROBLOX", callback_data="upload_roblox")],
-        [InlineKeyboardButton("📥 UPLOAD BLOODSTRIKE", callback_data="upload_bloodstrike")],# --- NEW ADDITION ONLY ---
+        [InlineKeyboardButton("📥 UPLOAD SPOTIFY", callback_data="upload_spotify"), InlineKeyboardButton("📥 UPLOAD ROBLOX", callback_data="upload_roblox")],
+        [InlineKeyboardButton("📥 UPLOAD BLOODSTRIKE", callback_data="upload_bloodstrike")],
         [InlineKeyboardButton("🗑️ REMOVE FILES", callback_data="remove_menu")],
         [InlineKeyboardButton("📊 STATS", callback_data="stats"), InlineKeyboardButton("👤 MY STATUS", callback_data="status")],
-             ]
+    ]
     return InlineKeyboardMarkup(keyboard)
-
 def user_menu():
     keyboard = [
         [InlineKeyboardButton("🎁 REDEEM KEY", callback_data="redeem")],
         [InlineKeyboardButton("🎮 ML TXT", callback_data="ml_txt"), InlineKeyboardButton("🔫 CODM TXT", callback_data="codm_txt")],
         [InlineKeyboardButton("🏰 COC TXT", callback_data="coc_txt"), InlineKeyboardButton("📧 GMAIL TXT", callback_data="gmail_txt")],
         [InlineKeyboardButton("🌍 GLOBAL-CODM TXT", callback_data="global_txt")],
-        [InlineKeyboardButton("🎧 SPOTIFY TXT", callback_data="get_spotify")],
-        [InlineKeyboardButton("🧱 ROBLOX TXT", callback_data="get_roblox")],
-        [InlineKeyboardButton("💥 BLOODSTRIKE TXT", callback_data="get_bloodstrike")],
+        [InlineKeyboardButton("🎧 SPOTIFY TXT", callback_data="spotify_txt"), InlineKeyboardButton("🧱 ROBLOX TXT", callback_data="roblox_txt")],
+        [InlineKeyboardButton("💥 BLOODSTRIKE TXT", callback_data="bloodstrike_txt")],
         [InlineKeyboardButton("👤 MY STATUS", callback_data="status")],
     ]
     return InlineKeyboardMarkup(keyboard)
-
 def get_menu(user_id=None):
     if user_id is not None and is_owner(user_id):
         return main_menu(user_id)
     return user_menu()
-
 def back_menu():
     return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ BACK", callback_data="back")]])
-
 def redeem_only_menu():
     return InlineKeyboardMarkup([[InlineKeyboardButton("🎁 REDEEM KEY", callback_data="redeem")]])
-
-# --- NEW REMOVE MENU ---
 def remove_menu_kb():
     keyboard = [
         [InlineKeyboardButton("🗑️ REMOVE ML", callback_data="remove_ML")],
@@ -134,10 +138,12 @@ def remove_menu_kb():
         [InlineKeyboardButton("🗑️ REMOVE COC", callback_data="remove_COC")],
         [InlineKeyboardButton("🗑️ REMOVE GMAIL", callback_data="remove_GMAIL")],
         [InlineKeyboardButton("🗑️ REMOVE GLOBAL-CODM", callback_data="remove_GLOBAL")],
+        [InlineKeyboardButton("🗑️ REMOVE SPOTIFY", callback_data="remove_SPOTIFY")],
+        [InlineKeyboardButton("🗑️ REMOVE ROBLOX", callback_data="remove_ROBLOX")],
+        [InlineKeyboardButton("🗑️ REMOVE BLOODSTRIKE", callback_data="remove_BLOODSTRIKE")],
         [InlineKeyboardButton("⬅️ BACK", callback_data="back")],
     ]
     return InlineKeyboardMarkup(keyboard)
-
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     _uid = None
     if update.message:
@@ -160,31 +166,25 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.callback_query.edit_message_text(text, reply_markup=_menu)
         except:
             await update.callback_query.message.reply_text(text, reply_markup=_menu)
-
 async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     data = query.data
     user_id = query.from_user.id
-
     if data == "back":
         await start(update, context)
         return
-
     if data == "done_upload":
         if user_id in waiting_upload:
             del waiting_upload[user_id]
         await start(update, context)
         return
-
-    # --- REMOVE LOGIC ---
     if data == "remove_menu":
         if not is_owner(user_id):
             await query.edit_message_text("Only @YouknowLight can remove files.", reply_markup=back_menu())
             return
         await query.edit_message_text("🗑️ REMOVE FILES\n\nSelect a category to clean.\nOld files will be removed so you can upload new ones.", reply_markup=remove_menu_kb())
         return
-
     if data.startswith("remove_"):
         if not is_owner(user_id):
             await query.edit_message_text("Only @YouknowLight can remove files.", reply_markup=back_menu())
@@ -200,13 +200,14 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         kb = []
         for idx, f in enumerate(files):
             name = f.get("name", "File") if isinstance(f, dict) else str(f)
-            kb.append([InlineKeyboardButton(f"❌ {name}", callback_data=f"del_{game}_{idx}")])
+            lines = f.get("lines", 0) if isinstance(f, dict) else 0
+            label = f"❌ {name} ({lines:,} lines)" if lines else f"❌ {name}"
+            kb.append([InlineKeyboardButton(label, callback_data=f"del_{game}_{idx}")])
         kb.append([InlineKeyboardButton(f"🗑️ REMOVE ALL {GAME_NAME[game]}", callback_data=f"remove_all_{game}")])
         kb.append([InlineKeyboardButton("⬅️ BACK TO REMOVE", callback_data="remove_menu")])
         kb.append([InlineKeyboardButton("⬅️ BACK", callback_data="back")])
         await query.edit_message_text(f"🗑️ REMOVE {GAME_NAME[game]}\n\nTap a file to delete it:", reply_markup=InlineKeyboardMarkup(kb))
         return
-
     if data.startswith("remove_all_"):
         if not is_owner(user_id):
             await query.edit_message_text("Only @YouknowLight can remove files.", reply_markup=back_menu())
@@ -220,7 +221,6 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         save_data()
         await query.edit_message_text(f"✅ Removed all {count} file(s) from {GAME_NAME[game]}.\n\nYou can now upload new files.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ BACK TO REMOVE", callback_data="remove_menu")], [InlineKeyboardButton("⬅️ BACK", callback_data="back")]]))
         return
-
     if data.startswith("del_"):
         if not is_owner(user_id):
             await query.edit_message_text("Only @YouknowLight can remove files.", reply_markup=back_menu())
@@ -236,7 +236,6 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception as e:
             await query.edit_message_text(f"Error removing file: {e}", reply_markup=back_menu())
         return
-
     if data == "status":
         u = users_db.get(str(user_id), {})
         exp = u.get("expire", "You have no VIP yet")
@@ -244,20 +243,27 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         text = "👤 MY STATUS\n\nExpire: " + str(exp) + "\nAuthorized: " + auth
         await query.edit_message_text(text, reply_markup=back_menu())
         return
-
     if data == "stats":
         if not is_owner(user_id):
             await query.edit_message_text("Only @YouknowLight can view stats.", reply_markup=back_menu())
             return
-        txt = "📊 STATS\n\n"
-        txt += "Total Keys: " + str(len(keys_db)) + "\n"
-        txt += "Total Users: " + str(len(users_db)) + "\n"
+        total_lines, per_game = get_db_stats()
+        txt = "📊 DATABASE LINES\n"
+        txt += "━━━━━━━━━━━━━━━━\n\n"
+        txt += f"• Total : {total_lines:,}\n"
         for g in GAMES:
-            txt += GAME_NAME[g] + " Files: " + str(len(stock_files.get(g, []))) + "\n"
+            txt += f"• {GAME_NAME[g]} : {per_game[g]:,} lines | {len(stock_files.get(g, []))} file(s)\n"
+        txt += "\n━━━━━━━━━━━━━━━━\n"
+        txt += f"Total Keys: {len(keys_db)}\nTotal Users: {len(users_db)}\n"
+        # Detail per file
+        txt += "\n📁 FILES DETAIL:\n"
+        for g in GAMES:
+            for f in stock_files.get(g, []):
+                if isinstance(f, dict):
+                    txt += f"• {f.get('name','File')} - {f.get('lines',0):,} lines ({GAME_NAME[g]})\n"
         await query.edit_message_text(txt, reply_markup=back_menu())
         return
-
-    txt_map = {"ml_txt": "ML", "codm_txt": "CODM", "coc_txt": "COC", "gmail_txt": "GMAIL", "global_txt": "GLOBAL"}
+    txt_map = {"ml_txt": "ML", "codm_txt": "CODM", "coc_txt": "COC", "gmail_txt": "GMAIL", "global_txt": "GLOBAL", "spotify_txt": "SPOTIFY", "roblox_txt": "ROBLOX", "bloodstrike_txt": "BLOODSTRIKE"}
     if data in txt_map:
         if not is_authorized(user_id):
             await query.edit_message_text("HI, WELCOME TO YAGAMI BOT\n\nEnter your key here to redeem.", reply_markup=redeem_only_menu())
@@ -270,11 +276,13 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         kb = []
         for idx, f in enumerate(files):
             name = f.get("name", "File") if isinstance(f, dict) else str(f)
-            kb.append([InlineKeyboardButton(name, callback_data="dl_" + game + "_" + str(idx))])
+            lines = f.get("lines", 0) if isinstance(f, dict) else 0
+            label = f"{name} - {lines:,} lines" if lines else name
+            kb.append([InlineKeyboardButton(label, callback_data="dl_" + game + "_" + str(idx))])
         kb.append([InlineKeyboardButton("⬅️ BACK", callback_data="back")])
-        await query.edit_message_text("CHOOSE " + GAME_NAME[game] + " FILE:\n\nClick the file you want to download", reply_markup=InlineKeyboardMarkup(kb))
+        total_g = sum(int(f.get("lines",0)) if isinstance(f, dict) else 0 for f in files)
+        await query.edit_message_text(f"CHOOSE {GAME_NAME[game]} FILE:\n\n📊 Total Lines: {total_g:,}\nClick the file you want to download", reply_markup=InlineKeyboardMarkup(kb))
         return
-
     if data.startswith("dl_"):
         if not is_authorized(user_id):
             await query.edit_message_text("You are not authorized. Redeem a key first.", reply_markup=back_menu())
@@ -286,16 +294,16 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f = stock_files.get(game, [])[idx]
             file_id = f.get("file_id") if isinstance(f, dict) else None
             name = f.get("name", "File") if isinstance(f, dict) else str(f)
+            lines = f.get("lines", 0) if isinstance(f, dict) else 0
             if not file_id:
                 await query.edit_message_text("This is an old file, please ask Owner to re-upload: " + name, reply_markup=back_menu())
                 return
-            await query.message.reply_document(document=file_id, filename=name, caption="Here is your file: " + name)
+            await query.message.reply_document(document=file_id, filename=name, caption=f"Here is your file: {name}\n📊 Lines: {lines:,}\n🎮 Game: {GAME_NAME.get(game, game)}")
             await query.answer("Sending file...")
         except Exception as e:
             await query.edit_message_text("Error sending file: " + str(e), reply_markup=back_menu())
         return
-
-    upload_map = {"upload_ml": "ML", "upload_codm": "CODM", "upload_coc": "COC", "upload_gmail": "GMAIL", "upload_global": "GLOBAL"}
+    upload_map = {"upload_ml": "ML", "upload_codm": "CODM", "upload_coc": "COC", "upload_gmail": "GMAIL", "upload_global": "GLOBAL", "upload_spotify": "SPOTIFY", "upload_roblox": "ROBLOX", "upload_bloodstrike": "BLOODSTRIKE"}
     if data in upload_map:
         if not is_owner(user_id):
             await query.edit_message_text("Only @YouknowLight can upload files.", reply_markup=back_menu())
@@ -305,12 +313,10 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         kb = [[InlineKeyboardButton("✅ DONE UPLOAD", callback_data="done_upload")], [InlineKeyboardButton("⬅️ BACK", callback_data="back")]]
         await query.edit_message_text("📤 UPLOAD " + GAME_NAME[game] + "\n\nSend your files one by one.\nWhen you are done, press DONE UPLOAD.", reply_markup=InlineKeyboardMarkup(kb))
         return
-
     if data == "redeem":
         waiting_redeem.add(user_id)
         await query.edit_message_text("🎁 REDEEM KEY\n\nSend your KEY.\nExample: YAGAMI-XXXX...", reply_markup=back_menu())
         return
-
     if data.startswith("gen_"):
         if not is_owner(user_id):
             await query.edit_message_text("Only owner @YouknowLight can generate the key.", reply_markup=back_menu())
@@ -321,9 +327,13 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         keys_db[key] = {"days": days, "created": str(datetime.now()), "used": False}
         save_data()
         label = "LIFETIME" if days == 9999 else str(days) + " DAYS"
-        await query.edit_message_text("✅ GENERATED " + label + "\n\nKey:\n" + key + "\n\nCopy and redeem it.", reply_markup=back_menu())
+        total_lines, per_game = get_db_stats()
+        db_info = f"\n\n📊 DATABASE LINES\n━━━━━━━━━━━━━━━━\n• Total : {total_lines:,}\n"
+        for g in GAMES:
+            if per_game[g] > 0:
+                db_info += f"• {GAME_NAME[g]} : {per_game[g]:,} lines\n"
+        await query.edit_message_text("✅ GENERATED " + label + "\n\nKey:\n" + key + "\n\nCopy and redeem it." + db_info, reply_markup=back_menu())
         return
-
 async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     msg = update.message
@@ -335,7 +345,7 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         else:
             await msg.reply_text("You are the Owner, please use the GENERATE button in the menu", reply_markup=_menu_to_return)
-            return
+        return
     if user_id in waiting_redeem:
         key = (msg.text or "").strip().upper()
         if key in keys_db and not keys_db[key]["used"]:
@@ -363,16 +373,19 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             game = waiting_upload[user_id]
             if game not in stock_files:
                 stock_files[game] = []
-            stock_files[game].append({"name": fname, "file_id": fid})
+            await msg.reply_text("⏳ Counting lines... Please wait...")
+            lines = await count_lines(context, fid)
+            stock_files[game].append({"name": fname, "file_id": fid, "lines": lines})
             save_data()
             count = len(stock_files[game])
+            total_g = sum(int(f.get("lines",0)) if isinstance(f, dict) else 0 for f in stock_files[game])
+            total_all, _ = get_db_stats()
             kb = [[InlineKeyboardButton("✅ DONE UPLOAD", callback_data="done_upload")]]
-            await msg.reply_text("✅ Uploaded (" + str(count) + ") to " + GAME_NAME[game] + ": " + fname + "\n\nSend another file, or press DONE when finished.", reply_markup=InlineKeyboardMarkup(kb))
+            await msg.reply_text(f"✅ UPLOADED to {GAME_NAME[game]}\n\n📁 File Name: {fname}\n📊 Lines: {lines:,}\n📁 Total Files in {GAME_NAME[game]}: {count}\n📊 Total Lines in {GAME_NAME[game]}: {total_g:,}\n🌍 Grand Total Lines: {total_all:,}\n\nSend another file, or press DONE when finished.", reply_markup=InlineKeyboardMarkup(kb))
         else:
             await msg.reply_text("Please send a file.", reply_markup=back_menu())
         return
     await msg.reply_text("Use the menu below", reply_markup=_menu_to_return)
-
 def main():
     if not BOT_TOKEN:
         print("ERROR: No BOT_TOKEN in Render!")
@@ -383,21 +396,17 @@ def main():
     app.add_handler(MessageHandler(filters.TEXT | filters.Document.ALL, message_handler))
     print("YAGAMI Bot is running...")
     app.run_polling()
-
 web_app = Flask('')
 @web_app.route('/')
 def home():
     return "YAGAMI Bot is Alive!"
-
 def run_web():
     port = int(os.environ.get("PORT", 10000))
     web_app.run(host='0.0.0.0', port=port)
-
 def keep_alive():
     t = Thread(target=run_web)
     t.daemon = True
     t.start()
-
 if __name__ == "__main__":
     try:
         loop = asyncio.new_event_loop()
