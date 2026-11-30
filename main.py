@@ -8,21 +8,26 @@ from flask import Flask
 from threading import Thread
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters, ContextTypes
+
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 OWNER_ID = 123456789
 OWNER_USERNAME = "@YouknowLight"
 DATA_FILE = "data.json"
+
 try:
     OWNER_ID = int(os.environ.get("ADMIN_ID", str(OWNER_ID)))
 except:
     pass
+
 def is_owner(user_id):
     try:
         return int(user_id) == int(OWNER_ID)
     except:
         return False
+
 GAMES = ["ML", "CODM", "COC", "GMAIL", "GLOBAL", "SPOTIFY", "ROBLOX", "BLOODSTRIKE"]
 GAME_NAME = {"ML": "ML", "CODM": "CODM", "COC": "COC", "GMAIL": "GMAIL", "GLOBAL": "GLOBAL-CODM", "SPOTIFY": "SPOTIFY", "ROBLOX": "ROBLOX", "BLOODSTRIKE": "BLOODSTRIKE"}
+
 def load_data():
     if not os.path.exists(DATA_FILE):
         return {"keys": {}, "users": {}, "stock_files": {g: [] for g in GAMES}}
@@ -46,9 +51,11 @@ def load_data():
         return d
     except:
         return {"keys": {}, "users": {}, "stock_files": {g: [] for g in GAMES}}
+
 def save_data():
     with open(DATA_FILE, "w") as f:
         json.dump(DATA, f, indent=2)
+
 DATA = load_data()
 keys_db = DATA["keys"]
 users_db = DATA["users"]
@@ -78,6 +85,7 @@ def get_db_stats():
 
 def gen_key():
     return "YAGAMI-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=12))
+
 def is_authorized(user_id):
     if user_id == OWNER_ID:
         return True
@@ -91,6 +99,7 @@ def is_authorized(user_id):
         return datetime.fromisoformat(exp) > datetime.now()
     except:
         return False
+
 def main_menu(user_id=None):
     keyboard = [
         [InlineKeyboardButton("🔑 GENERATE 10 DAYS", callback_data="gen_10")],
@@ -110,6 +119,7 @@ def main_menu(user_id=None):
         [InlineKeyboardButton("📊 STATS", callback_data="stats"), InlineKeyboardButton("👤 MY STATUS", callback_data="status")],
     ]
     return InlineKeyboardMarkup(keyboard)
+
 def user_menu():
     keyboard = [
         [InlineKeyboardButton("🎁 REDEEM KEY", callback_data="redeem")],
@@ -120,14 +130,18 @@ def user_menu():
         [InlineKeyboardButton("👤 MY STATUS", callback_data="status")],
     ]
     return InlineKeyboardMarkup(keyboard)
+
 def get_menu(user_id=None):
     if user_id is not None and is_owner(user_id):
         return main_menu(user_id)
     return user_menu()
+
 def back_menu():
     return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ BACK", callback_data="back")]])
+
 def redeem_only_menu():
     return InlineKeyboardMarkup([[InlineKeyboardButton("🎁 REDEEM KEY", callback_data="redeem")]])
+
 def remove_menu_kb():
     keyboard = [
         [InlineKeyboardButton("🗑️ REMOVE ML", callback_data="remove_ML")],
@@ -141,6 +155,7 @@ def remove_menu_kb():
         [InlineKeyboardButton("⬅️ BACK", callback_data="back")],
     ]
     return InlineKeyboardMarkup(keyboard)
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     _uid = None
     if update.message:
@@ -163,6 +178,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.callback_query.edit_message_text(text, reply_markup=_menu)
         except:
             await update.callback_query.message.reply_text(text, reply_markup=_menu)
+
 async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
@@ -330,4 +346,80 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 db_info += f"• {GAME_NAME[g]} : {per_game[g]:,} lines\n"
         await query.edit_message_text("✅ GENERATED " + label + "\n\nKey:\n" + key + "\n\nCopy and redeem it." + db_info, reply_markup=back_menu())
         return
-async def announce
+
+async def announce(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    if not is_owner(user_id):
+        await update.message.reply_text("Only owner can announce.")
+        return
+    text = update.message.text.replace("/announce", "").strip()
+    if not text:
+        await update.message.reply_text("Use like this:\n\n/announce Hello bosses! New stock is here!")
+        return
+    msg = f"📢 ANNOUNCEMENT FROM YAGAMI BOT\n\n{text}\n\n👑 Owner: @YouknowLight"
+    success = 0
+    failed = 0
+    all_users = list(users_db.keys())
+    if str(OWNER_ID) not in all_users:
+        all_users.append(str(OWNER_ID))
+    await update.message.reply_text(f"Sending to {len(all_users)} users... Please wait...")
+    for uid in all_users:
+        try:
+            await context.bot.send_message(chat_id=int(uid), text=msg)
+            success += 1
+        except:
+            failed += 1
+    await update.message.reply_text(f"Done!\n\nSuccess: {success}\nFailed: {failed}")
+
+async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    msg = update.message
+    _menu_to_return = get_menu(user_id)
+    txt = (msg.text or "").strip().lower()
+    if txt in ["genkey", "/genkey", "gen", "generate", "generate key", "/generate", "gen key", "/gen"]:
+        if not is_owner(user_id):
+            await msg.reply_text("Only owner @YouknowLight can generate the key.", reply_markup=back_menu())
+            return
+        else:
+            await msg.reply_text("You are the Owner, please use the GENERATE button in the menu", reply_markup=_menu_to_return)
+        return
+    if user_id in waiting_redeem:
+        key = (msg.text or "").strip().upper()
+        if key in keys_db and not keys_db[key]["used"]:
+            days = keys_db[key]["days"]
+            keys_db[key]["used"] = True
+            if days == 9999:
+                expire = "LIFETIME"
+            else:
+                expire = str(datetime.now() + timedelta(days=days))
+            users_db[str(user_id)] = {"expire": expire, "key": key}
+            save_data()
+            await msg.reply_text("✅ REDEEM SUCCESS!\n\nYou are VIP until: " + expire + "\n\nNow you can choose ML / CODM / COC / GMAIL / GLOBAL-CODM TXT", reply_markup=_menu_to_return)
+        else:
+            await msg.reply_text("Invalid or already used KEY.", reply_markup=back_menu())
+        waiting_redeem.discard(user_id)
+        return
+    if user_id in waiting_upload:
+        if not is_owner(user_id):
+            await msg.reply_text("Only @YouknowLight can upload files.", reply_markup=back_menu())
+            del waiting_upload[user_id]
+            return
+        if msg.document:
+            fname = msg.document.file_name
+            fid = msg.document.file_id
+            game = waiting_upload[user_id]
+            if game not in stock_files:
+                stock_files[game] = []
+            await msg.reply_text("⏳ Counting lines... Please wait...")
+            lines = await count_lines(context, fid)
+            stock_files[game].append({"name": fname, "file_id": fid, "lines": lines})
+            save_data()
+            count = len(stock_files[game])
+            total_g = sum(int(f.get("lines",0)) if isinstance(f, dict) else 0 for f in stock_files[game])
+            total_all, _ = get_db_stats()
+            kb = [[InlineKeyboardButton("✅ DONE UPLOAD", callback_data="done_upload")]]
+            await msg.reply_text(f"✅ UPLOADED to {GAME_NAME[game]}\n\n📁 File Name: {fname}\n📊 Lines: {lines:,}\n📁 Total Files in {GAME_NAME[game]}: {count}\n📊 Total Lines in {GAME_NAME[game]}: {total_g:,}\n🌍 Grand Total Lines: {total_all:,}\n\nSend another file, or press DONE when finished.", reply_markup=InlineKeyboardMarkup(kb))
+        else:
+            await msg.reply_text("Please send a file.", reply_markup=back_menu())
+        return
+    await msg.reply_text("Use the
