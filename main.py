@@ -422,4 +422,4 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         else:
             await msg.reply_text("Please send a file.", reply_markup=back_menu())
         return
-    await msg.reply_text("Use the
+        await msg.reply_text("Use the menu below", reply_markup=_menu_to_return)
