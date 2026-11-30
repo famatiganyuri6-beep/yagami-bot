@@ -91,10 +91,15 @@ def main_menu(user_id=None):
         [InlineKeyboardButton("📤 UPLOAD ML", callback_data="upload_ml"), InlineKeyboardButton("📤 UPLOAD CODM", callback_data="upload_codm")],
         [InlineKeyboardButton("📤 UPLOAD COC", callback_data="upload_coc"), InlineKeyboardButton("📤 UPLOAD GMAIL", callback_data="upload_gmail")],
         [InlineKeyboardButton("📤 UPLOAD GLOBAL-CODM", callback_data="upload_global")],
-        # --- NEW ADDITION ONLY ---
+        [InlineKeyboardButton("🎧 SPOTIFY TXT", callback_data="get_spotify")],
+        [InlineKeyboardButton("🧱 ROBLOX TXT", callback_data="get_roblox")],
+        [InlineKeyboardButton("💥 BLOODSTRIKE TXT", callback_data="get_bloodstrike")],
+        [InlineKeyboardButton("📥 UPLOAD SPOTIFY", callback_data="upload_spotify")],
+        [InlineKeyboardButton("📥 UPLOAD ROBLOX", callback_data="upload_roblox")],
+        [InlineKeyboardButton("📥 UPLOAD BLOODSTRIKE", callback_data="upload_bloodstrike")],# --- NEW ADDITION ONLY ---
         [InlineKeyboardButton("🗑️ REMOVE FILES", callback_data="remove_menu")],
         [InlineKeyboardButton("📊 STATS", callback_data="stats"), InlineKeyboardButton("👤 MY STATUS", callback_data="status")],
-    ]
+             ]
     return InlineKeyboardMarkup(keyboard)
 
 def user_menu():
@@ -103,6 +108,9 @@ def user_menu():
         [InlineKeyboardButton("🎮 ML TXT", callback_data="ml_txt"), InlineKeyboardButton("🔫 CODM TXT", callback_data="codm_txt")],
         [InlineKeyboardButton("🏰 COC TXT", callback_data="coc_txt"), InlineKeyboardButton("📧 GMAIL TXT", callback_data="gmail_txt")],
         [InlineKeyboardButton("🌍 GLOBAL-CODM TXT", callback_data="global_txt")],
+        [InlineKeyboardButton("🎧 SPOTIFY TXT", callback_data="get_spotify")],
+        [InlineKeyboardButton("🧱 ROBLOX TXT", callback_data="get_roblox")],
+        [InlineKeyboardButton("💥 BLOODSTRIKE TXT", callback_data="get_bloodstrike")],
         [InlineKeyboardButton("👤 MY STATUS", callback_data="status")],
     ]
     return InlineKeyboardMarkup(keyboard)
