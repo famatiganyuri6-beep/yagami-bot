@@ -438,7 +438,6 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     await msg.reply_text("Please use the menu below:", reply_markup=main_menu(user_id) if is_owner(user_id) else user_menu())
-
 # --- MAIN / KEEP ALIVE ---
 def main():
     if not BOT_TOKEN:
@@ -447,4 +446,32 @@ def main():
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("announce", announce))
-    app.add_handler(Callback
+    app.add_handler(CallbackQueryHandler(button_handler))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, message_handler))
+    app.add_handler(MessageHandler(filters.Document.ALL, message_handler))
+    print("YAGAMI Bot is running...")
+    app.run_polling()
+
+web_app = Flask(__name__)
+
+@web_app.route("/")
+def home():
+    return "YAGAMI Bot is Alive!"
+
+def run_web():
+    port = int(os.environ.get("PORT", 10000))
+    web_app.run(host="0.0.0.0", port=port)
+
+def keep_alive():
+    t = Thread(target=run_web)
+    t.daemon = True
+    t.start()
+
+if __name__ == "__main__":
+    try:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    except Exception:
+        pass
+    keep_alive()
+    main()
