@@ -487,4 +487,11 @@ def keep_alive():
     t.daemon = True
     t.start()
 
-if __name__ == "__main_
+if __name__ == "__main__":
+    try:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    except:
+        pass
+    keep_alive()
+    main()
