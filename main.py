@@ -248,7 +248,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("Bot is alive! Send /start ulit para ma-test.")
 
 if __name__ == "__main__":
-
+    import asyncio
+    asyncio.set_event_loop(asyncio.new_event_loop())
     app = ApplicationBuilder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     print("[BOOT] Starting bot...")
