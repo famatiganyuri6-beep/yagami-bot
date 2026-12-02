@@ -241,3 +241,15 @@ DA0DHwFSRUktNFJLWUUKDQMfAVJFSS1MTU5IQwkNAx8BUkVJLThOWTIzDw0DHwFSRUktSkRKT0MHDQMf
 RUktNDNKOUgLAAAAGVJFSS1TWEo3WQMAAAAZR0gtMThaTA0DHwFSRUktNVk1UjIODQAAAAYMfQAP0w+tD4sMxQygDH0AAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA""")
+from telegram import Update
+from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("Bot is alive! Send /start ulit para ma-test.")
+
+if __name__ == "__main__":
+    keep_alive()
+    app = ApplicationBuilder().token(BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    print("[BOOT] Starting bot...")
+    app.run_polling()
