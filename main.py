@@ -28,7 +28,7 @@ def keep_alive():
             pass
     port = int(os.environ.get("PORT", 10000))
     HTTPServer(("0.0.0.0", port), H).serve_forever()
-threading.Thread(target=keep_alive, daemon=True).start()
+threading.Thread(target=keep_alive).start()
 
 # --- CONFIG ---
 # GSM Bot Hosting / VPS: set BOT_TOKEN and ADMIN_ID as environment variables if you want.
