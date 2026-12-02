@@ -241,15 +241,44 @@ DA0DHwFSRUktNFJLWUUKDQMfAVJFSS1MTU5IQwkNAx8BUkVJLThOWTIzDw0DHwFSRUktSkRKT0MHDQMf
 RUktNDNKOUgLAAAAGVJFSS1TWEo3WQMAAAAZR0gtMThaTA0DHwFSRUktNVk1UjIODQAAAAYMfQAP0w+tD4sMxQygDH0AAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA""")
-from telegram import Update
-from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Bot is alive! Yagami is online. Type /start to begin.")
+async def start(update: Update, context):
+    keyboard = [
+        [InlineKeyboardButton("🚀 GENERATE", callback_data="generate"),
+         InlineKeyboardButton("📊 LIVE STOCK", callback_data="stock")],
+        [InlineKeyboardButton("👤 MY PROFILE", callback_data="profile"),
+         InlineKeyboardButton("📜 HISTORY", callback_data="history")],
+        [InlineKeyboardButton("🏆 LEADERBOARD", callback_data="leaderboard"),
+         InlineKeyboardButton("🔑 REDEEM KEY", callback_data="redeem")],
+        [InlineKeyboardButton("💳 BUY KEY", callback_data="buy"),
+         InlineKeyboardButton("🛠️ TOOLS", callback_data="tools")],
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    await update.message.reply_text("🎁 PREMIUM GENERATOR\nWelcome! Select an option:", reply_markup=reply_markup)
+
+async def button_handler(update: Update, context):
+    query = update.callback_query
+    await query.answer()
+    if query.data == "generate":
+        keyboard = [
+            [InlineKeyboardButton("🔫 CODM (35063)", callback_data="gen_codm"),
+             InlineKeyboardButton("🟥 ROBLOX (462945)", callback_data="gen_roblox")],
+            [InlineKeyboardButton("⬅️ Back to Menu", callback_data="back")],
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        await query.edit_message_text("🎁 ACCOUNT GENERATOR\nSelect a service:", reply_markup=reply_markup)
+    elif query.data == "back":
+        await query.edit_message_text("🎁 PREMIUM GENERATOR\nWelcome! Select an option:")
+        
+    else:
+        await query.edit_message_text(f"You pressed: {query.data}")
 if __name__ == "__main__":
     import asyncio
     asyncio.set_event_loop(asyncio.new_event_loop())
     app = ApplicationBuilder().token(BOT_TOKEN).build()
-    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("start", start)
+    app.add_handler(CallbackQueryHandler(button_handler))
     print("[BOOT] Starting bot...")
     app.run_polling()
