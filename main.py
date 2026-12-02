@@ -245,8 +245,7 @@ from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Bot is alive! Send /start ulit para ma-test.")
-
+    await update.message.reply_text("Bot is alive! Yagami is online. Type /start to begin.")
 if __name__ == "__main__":
     import asyncio
     asyncio.set_event_loop(asyncio.new_event_loop())
